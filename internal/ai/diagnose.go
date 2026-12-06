@@ -2,6 +2,8 @@ package ai
 
 import (
 	"fmt"
+	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,10 +41,10 @@ const diagMaxHosts = 8
 var speaksFirst = map[string]bool{"ssh": true, "ftp": true, "smtp": true, "pop3": true, "imap": true, "telnet": true, "mysql": true, "vnc": true}
 
 type portCounts struct {
-	open, closed, dropped, rejected int
-	closedPorts, rejectedPorts      []int
-	maxOpenMs                       float64
-	droppedMs                       []float64
+	open, closed, dropped, rejected, noRoute int
+	closedPorts, rejectedPorts               []int
+	maxOpenMs                                float64
+	droppedMs                                []float64
 }
 
 // rejectedReason reports a refusal announced by an ICMP error: a firewall
@@ -51,6 +53,33 @@ func rejectedReason(reason string) bool {
 	r := strings.ToLower(reason)
 	return strings.Contains(r, "icmp") || strings.Contains(r, "unreachable") ||
 		strings.Contains(r, "no route") || strings.Contains(r, "prohibited")
+}
+
+// noRouteReason reports a connection the system gave up on before any
+// port was reached: nothing answered for the address itself (on a local
+// network, no machine replied to ARP) or a router said there is no way
+// there ("no route to host", "host is down" on macOS).
+func noRouteReason(reason string) bool {
+	r := strings.ToLower(reason)
+	return strings.Contains(r, "no route to host") || strings.Contains(r, "host is down") ||
+		strings.Contains(r, "host is unreachable") || strings.Contains(r, "network is unreachable")
+}
+
+// noRouteHosts are the addresses where ports got "no route" and none
+// answered: no machine is there. The first connections to such an address
+// time out while the system looks for it (ARP gives up after about three
+// seconds); the ones after fail at once with "no route". A host with ports
+// that answered and others refused that way has a firewall rejecting them
+// instead (an ICMP host-prohibited reads the same to connect()).
+func noRouteHosts(results []scan.TargetResult) []string {
+	counts, order := countPorts(results)
+	var out []string
+	for _, h := range order {
+		if c := counts[h]; c.noRoute > 0 && c.open+c.closed+c.rejected == 0 {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 func countPorts(results []scan.TargetResult) (map[string]*portCounts, []string) {
@@ -70,6 +99,9 @@ func countPorts(results []scan.TargetResult) (map[string]*portCounts, []string) 
 		case strings.EqualFold(r.State, "CLOSED"):
 			c.closed++
 			c.closedPorts = append(c.closedPorts, r.Port)
+		case noRouteReason(r.Reason):
+			c.noRoute++
+			c.rejectedPorts = append(c.rejectedPorts, r.Port)
 		case rejectedReason(r.Reason):
 			c.rejected++
 			c.rejectedPorts = append(c.rejectedPorts, r.Port)
@@ -78,44 +110,94 @@ func countPorts(results []scan.TargetResult) (map[string]*portCounts, []string) 
 			c.droppedMs = append(c.droppedMs, r.LatencyMs)
 		}
 	}
+	// "No route" on some ports of a machine that answers on others is a
+	// firewall refusing them, not a missing machine.
+	for _, c := range counts {
+		if c.noRoute > 0 && c.open+c.closed+c.rejected > 0 {
+			c.rejected += c.noRoute
+			c.noRoute = 0
+		}
+	}
 	return counts, order
 }
 
 // scanStory tells, host by host, what answered and what filters the
-// machine, from the scan's own results.
+// machine, from the scan's own results. Hosts that answered alike share a
+// line, and an explanation is given once for all the hosts it fits.
 func scanStory(results []scan.TargetResult, lang string) []string {
 	counts, order := countPorts(results)
-	var story []string
+	type line struct {
+		hosts []string
+		text  string
+	}
+	var counted, notes []*line
+	add := func(list *[]*line, h, text string) {
+		for _, l := range *list {
+			if l.text == text {
+				l.hosts = append(l.hosts, h)
+				return
+			}
+		}
+		*list = append(*list, &line{hosts: []string{h}, text: text})
+	}
 	for _, h := range order {
 		c := counts[h]
-		story = append(story, h+tr(lang, "colon")+countLine(lang, c)+".")
+		add(&counted, h, countLine(lang, c)+".")
+		note := func(text string) { add(&notes, h, text) }
 		switch {
 		case c.open+c.closed+c.rejected == 0:
-			// Nothing answered: the alert says what that means.
+			// Nothing answered, or no machine is there: the alert says
+			// what that means.
 		case c.rejected > 0:
-			story = append(story, tr(lang, "story-reject", joinPorts(c.rejectedPorts)))
+			note(tr(lang, "story-reject", joinPorts(c.rejectedPorts)))
 		case c.closed > 0 && c.dropped == 0:
-			story = append(story, tr(lang, "story-no-firewall"))
+			note(tr(lang, "story-no-firewall"))
 		case c.closed > 0:
 			// A provider that blocks outgoing mail answers port 25 itself.
 			closed := c.closedPorts
 			if hasPort(closed, 25) {
-				story = append(story, tr(lang, "story-smtp-isp"))
+				note(tr(lang, "story-smtp-isp"))
 				closed = withoutPort(closed, 25)
 			}
 			if len(closed) > 0 {
-				story = append(story, tr(lang, "story-partial", joinPorts(closed)))
+				note(tr(lang, "story-partial", joinPorts(closed)))
 			}
 		case c.open > 0 && c.dropped > 0:
-			story = append(story, tr(lang, "story-whitelist"))
+			note(tr(lang, "story-whitelist"))
 		}
 		// Open ports answering close to the timeout: the ports that did not
 		// answer in time may only be slow.
 		if timeout := median(c.droppedMs); len(c.droppedMs) >= 2 && timeout > 0 && c.open > 0 && c.maxOpenMs > 0.6*timeout {
-			story = append(story, tr(lang, "story-slow", fmt.Sprintf("%.0f", c.maxOpenMs), fmt.Sprintf("%.0f", timeout)))
+			note(tr(lang, "story-slow", fmt.Sprintf("%.0f", c.maxOpenMs), fmt.Sprintf("%.0f", timeout)))
+		}
+	}
+	var story []string
+	for _, l := range counted {
+		story = append(story, hostList(lang, l.hosts)+tr(lang, "colon")+l.text)
+	}
+	for _, l := range notes {
+		if len(l.hosts) == len(order) {
+			story = append(story, l.text)
+		} else {
+			story = append(story, hostList(lang, l.hosts)+tr(lang, "colon")+l.text)
 		}
 	}
 	return story
+}
+
+// hostList names hosts in address order, the first few of them when there
+// are many.
+func hostList(lang string, hosts []string) string {
+	hosts = append([]string(nil), hosts...)
+	sort.SliceStable(hosts, func(i, j int) bool {
+		a, errA := netip.ParseAddr(hosts[i])
+		b, errB := netip.ParseAddr(hosts[j])
+		if errA != nil || errB != nil {
+			return hosts[i] < hosts[j]
+		}
+		return a.Less(b)
+	})
+	return capList(lang, hosts, 6)
 }
 
 func withoutPort(ports []int, p int) []int {
@@ -148,6 +230,7 @@ func countLine(lang string, c *portCounts) string {
 	add(c.closed, "count-closed", "fermé", " (RST)")
 	add(c.dropped, "count-dropped", "filtré", " en silence")
 	add(c.rejected, "count-rejected", "refusé", " par ICMP")
+	add(c.noRoute, "count-no-route", "injoignable", " (pas de route)")
 	return strings.Join(parts, ", ")
 }
 
@@ -190,6 +273,10 @@ func (a *Analyzer) diagnose(results []scan.TargetResult, lang string, nat bool, 
 		}
 	}
 	var story, alerts []string
+	// The hosts that still answer after the scan, told in one line where
+	// the first of them would be.
+	var stillOpen []string
+	stillOpenAt := 0
 	blocked := map[string]bool{}
 	blind := map[string]bool{}
 	for _, h := range blindHosts(results) {
@@ -247,7 +334,10 @@ func (a *Analyzer) diagnose(results []scan.TargetResult, lang string, nat bool, 
 				continue
 			}
 		} else {
-			story = append(story, tr(lang, "diag-still-open", h))
+			if stillOpen == nil {
+				stillOpenAt = len(story)
+			}
+			stillOpen = append(stillOpen, h)
 		}
 
 		// How long do the silent services take to speak?
@@ -308,6 +398,9 @@ func (a *Analyzer) diagnose(results []scan.TargetResult, lang string, nat bool, 
 				story = append(story, tr(lang, "diag-banner-none", p, seconds(lang, diagBannerWait), a.speaksFirst(p), a.speaksFirst(p)))
 			}
 		}
+	}
+	if len(stillOpen) > 0 {
+		story = slices.Insert(story, stillOpenAt, tr(lang, "diag-still-open", hostList(lang, stillOpen)))
 	}
 	return results, story, alerts, blocked
 }

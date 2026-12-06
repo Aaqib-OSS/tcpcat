@@ -10,6 +10,8 @@ Full diffs for every release are available via GitHub's
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-06
+
 ### Changed
 - The Kali packaging metadata (`debian/`) follows 1.12.0. The description
   and the man page cover the self-hosted AI checks, `--profile` and
@@ -28,6 +30,61 @@ Full diffs for every release are available via GitHub's
   hint.
 - The CVE line of a scan no longer ends with "not applicable to )" when no
   OS was identified. It says which records were left out and why.
+- CVE matching by product name (the OSV lookup for a banner such as
+  `Redis 7.4.12`) no longer lists flaws that this release does not have:
+  - a fix on another release branch is no longer read as the fix of every
+    branch: Redis 8.0.2 fixing a flaw says nothing about 7.4.12, which got
+    its own fix in 7.4.4;
+  - a distro's backported fix (`5:7.0.15-1~deb12u6`) is no longer read as
+    an upstream release;
+  - a vendor bulletin that covers several CVEs is judged CVE by CVE;
+  - when only other branches settle it, tcpcat reads the CVE's own record,
+    which lists the releases that carry the flaw. A flaw in a module or a
+    fork packaged under the same name (RedisBloom, Valkey) and code that
+    never reached the release's branch are left out.
+  In the other direction, Bitnami's version ranges are now read, so
+  Apache 2.4.49 now lists CVE-2021-41773 and CVE-2021-42013.
+- Scanning from inside a network, tcpcat's AI no longer calls an AI service
+  "as expected" when a probe got in without credentials: Ollama, Open WebUI,
+  ComfyUI, an OpenAI-compatible server, an MQTT broker (to review, medium)
+  or an MCP server (to review, high, since its tools act with the server's
+  own rights). The title says that it answers anyone on the network, and the
+  advice is to turn on its authentication or limit who reaches it. A Redis,
+  Docker API or Elasticsearch that a deep check got into gets the same
+  title.
+- In `tcpcat ai explain --deep`, hosts that answered the same way share one
+  line in "how the scan went", and each explanation is given once, instead
+  of once per host. "A machine exposing one service" now names the service.
+- A Redis, Docker API or Elasticsearch that a deep check got into no longer
+  appears twice in the plan.
+- A finding no longer ends with "the most serious:" and nothing after it
+  when none of the version's known flaws is rated 7 or more.
+- An FTP server whose greeting does not say "FTP" (`220 Floor 2 copier`) is
+  no longer reported as a mail server. When the greeting names neither,
+  tcpcat sends `FEAT`, which FTP servers answer and mail servers refuse,
+  and falls back to the port.
+- "SMBv1 is enabled" is no longer reported for a server that turned SMB1
+  off: Samba answers the SMB1 request with "none of your dialects", which
+  was read as SMB1 in use.
+- A Telnet service that starts with option negotiation, as busybox
+  `telnetd` does, is no longer reported as silent. tcpcat refuses the
+  options and keeps the login prompt that follows as the banner. The
+  Telnet banner signature had never matched, since a Go regexp reads the
+  0xFF byte as an invalid character.
+- An SMB port whose dialect the SMB2 probe read (`SMB 2.1`) is identified
+  by that probe, not "by its port only".
+- The banner of a Redis that answered INFO is its version
+  (`redis_version:7.4.12`), not the reply's length (`$5516`).
+- An HTTP service a probe identified (ComfyUI, behind its `aiohttp` banner)
+  no longer carries "the detector named it Web server (HTTP)": the banner
+  model reading an HTTP banner as a web server is no disagreement, and
+  when the model does disagree, the evidence now says it was the model.
+- Scanning from inside a network, an address where every port stayed
+  silent no longer suggests that a firewall ignores you first. The alert
+  says that, inside a network, it most often means no machine uses the
+  address, and addresses in that case share one alert. An address that
+  got "no route to host" is reported as having no machine, not as a
+  firewall refusing ports.
 
 ## [1.12.0] - 2026-12-04
 
@@ -1327,7 +1384,8 @@ Full diffs for every release are available via GitHub's
   visibility-testing controls, and a WASM-based scripting engine for custom
   detectors and exploit modules.
 
-[Unreleased]: https://github.com/NycolazSec/tcpcat/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/NycolazSec/tcpcat/compare/v1.12.1...HEAD
+[1.12.1]: https://github.com/NycolazSec/tcpcat/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/NycolazSec/tcpcat/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/NycolazSec/tcpcat/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/NycolazSec/tcpcat/compare/v1.9.0...v1.10.0
