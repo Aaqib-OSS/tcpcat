@@ -1436,6 +1436,34 @@ services:
     why:
       en: Meant to be public; keep the server software up to date and set a server password or channel ACLs if it is not open to everyone.
       fr: Fait pour être public ; gardez le logiciel du serveur à jour et définissez un mot de passe ou des ACL de salon s'il n'est pas ouvert à tous.
+  - id: teamspeak
+    name: TeamSpeak 3 server
+    name_fr: Serveur TeamSpeak 3
+    category: game
+    ports: [30033]
+    udp: [9987]
+    exposure: public
+    risk: info
+    what:
+      en: TeamSpeak 3 voice chat and file-transfer server.
+      fr: Serveur vocal et de transfert de fichiers TeamSpeak 3.
+    why:
+      en: Voice and file-transfer ports are meant to be reachable by players; keep the server software up to date and use server permissions to control access.
+      fr: Les ports vocaux et de transfert de fichiers sont destinés aux joueurs ; gardez le serveur à jour et contrôlez l'accès avec les permissions du serveur.
+  - id: teamspeak-query
+    name: TeamSpeak 3 ServerQuery
+    name_fr: ServerQuery de TeamSpeak 3
+    category: game
+    ports: [10011, 10022]
+    exposure: private
+    risk: high
+    banners: ["TS3"]
+    what:
+      en: Remote administration interface of a TeamSpeak 3 server.
+      fr: Interface d'administration à distance d'un serveur TeamSpeak 3.
+    why:
+      en: ServerQuery can manage the server and its users; restrict it to trusted administrators and never expose it to the internet.
+      fr: ServerQuery permet de gérer le serveur et ses utilisateurs ; réservez-le aux administrateurs de confiance et ne l'exposez jamais à Internet.
   - id: pterodactyl-wings
     name: Pterodactyl Wings
     parent: http

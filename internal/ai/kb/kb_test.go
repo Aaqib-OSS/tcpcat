@@ -240,3 +240,65 @@ func TestMumbleIsLoaded(t *testing.T) {
 		t.Error("port 64738/udp does not lead to mumble")
 	}
 }
+
+// TeamSpeak 3 voice and file-transfer ports are public; ServerQuery is an
+// administrative interface and must remain private, including its SSH port.
+func TestTeamSpeakEntriesAreLoaded(t *testing.T) {
+	d := Default()
+	game := d.Get("teamspeak")
+	if game == nil {
+		t.Fatal("teamspeak: missing from the dictionary")
+	}
+	if game.Category != "game" || game.Exposure != Public {
+		t.Errorf("teamspeak: category %q, exposure %q", game.Category, game.Exposure)
+	}
+	if !containsPort(game.Ports, 30033) {
+		t.Error("TCP port 30033 does not lead to teamspeak")
+	}
+	if !containsPort(game.UDP, 9987) {
+		t.Error("UDP port 9987 is not listed for teamspeak")
+	}
+
+	query := d.Get("teamspeak-query")
+	if query == nil {
+		t.Fatal("teamspeak-query: missing from the dictionary")
+	}
+	if query.Exposure != Private {
+		t.Errorf("teamspeak-query: exposure %q, want %q", query.Exposure, Private)
+	}
+	if query.Risk != "high" {
+		t.Errorf("teamspeak-query: risk %q, want high", query.Risk)
+	}
+	if !containsString(query.Banners, "TS3") {
+		t.Error("teamspeak-query: TS3 banner is missing")
+	}
+	for _, port := range []int{10011, 10022} {
+		found := false
+		for _, service := range d.ByPort(port) {
+			if service.ID == "teamspeak-query" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("TCP port %d does not lead to teamspeak-query", port)
+		}
+	}
+}
+
+func containsPort(values []int, want int) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
