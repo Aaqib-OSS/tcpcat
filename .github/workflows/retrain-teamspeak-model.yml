@@ -1,0 +1,78 @@
+name: Temporary TeamSpeak model rebuild
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "internal/ai/kb/services.yaml"
+      - ".github/workflows/retrain-teamspeak-model.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout contribution branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+
+      - name: Read the pinned training toolchain
+        id: lock
+        run: |
+          lock=internal/ai/aitrain/recog.lock
+          echo "commit=$(awk '/^recog_commit:/ {print $2}' "$lock")" >> "$GITHUB_OUTPUT"
+          echo "go=$(awk '/^go:/ {sub(/^go/, "", $2); print $2}' "$lock")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up the pinned Go version
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ steps.lock.outputs.go }}
+          cache: false
+
+      - name: Fetch the pinned Recog training data
+        env:
+          COMMIT: ${{ steps.lock.outputs.commit }}
+        run: |
+          git init -q "$RUNNER_TEMP/recog"
+          git -C "$RUNNER_TEMP/recog" fetch -q --depth 1 https://github.com/rapid7/recog "$COMMIT"
+          git -C "$RUNNER_TEMP/recog" checkout -q FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/recog" rev-parse HEAD)" = "$COMMIT"
+
+      - name: Build the trainer
+        run: go build -trimpath -o "$RUNNER_TEMP/aitrain" ./internal/ai/aitrain
+
+      - name: Train offline as an unprivileged user
+        run: |
+          offline() {
+            sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups -- "$@"
+          }
+          if offline curl -s -m 5 -o /dev/null https://github.com; then
+            echo "::error::training namespace can reach the network"
+            exit 1
+          fi
+          offline "$RUNNER_TEMP/aitrain" -recog "$RUNNER_TEMP/recog" \
+            -out "$RUNNER_TEMP/weights.bin" -report "$RUNNER_TEMP/EVALUATION.md"
+
+      - name: Update the contribution branch with generated model files
+        env:
+          TARGET_BRANCH: feat/113-teamspeak3-ai-dictionary
+        run: |
+          git fetch origin "refs/heads/$TARGET_BRANCH:refs/remotes/origin/$TARGET_BRANCH"
+          git worktree add "$RUNNER_TEMP/target" "refs/remotes/origin/$TARGET_BRANCH"
+          cp "$RUNNER_TEMP/weights.bin" "$RUNNER_TEMP/target/internal/ai/model/weights.bin"
+          cp "$RUNNER_TEMP/EVALUATION.md" "$RUNNER_TEMP/target/internal/ai/model/EVALUATION.md"
+          git -C "$RUNNER_TEMP/target" config user.name "Aaqibhafeez Khan"
+          git -C "$RUNNER_TEMP/target" config user.email "githubaaqibhafeezkhan@gmail.com"
+          git -C "$RUNNER_TEMP/target" add internal/ai/model/weights.bin internal/ai/model/EVALUATION.md
+          if git -C "$RUNNER_TEMP/target" diff --cached --quiet; then
+            echo "Model files are already current."
+            exit 0
+          fi
+          git -C "$RUNNER_TEMP/target" commit -m "chore(ai): regenerate dictionary banner model" \
+            -m "Signed-off-by: Aaqibhafeez Khan <githubaaqibhafeezkhan@gmail.com>"
+          git -C "$RUNNER_TEMP/target" push origin "HEAD:refs/heads/$TARGET_BRANCH"
