@@ -205,6 +205,8 @@ Detect services and export JSON and SARIF for a single host:
 .TP
 Run a conservative, scope-limited assessment with an audit log:
 .B sudo tcpcat \-\-profile safe\-production \-\-scope\-file scope.txt \-Pn \-sT \-sV \-p 443 \-\-audit\-log audit.jsonl 10.0.0.5
+.SH EXIT STATUS
+A complete scan exits with status 0. An incomplete scan exits with status 1 when one or more probes cannot be sent. For example, if the interface goes down during an eBPF scan, the affected ports are reported as Not probed.
 .SH SECURITY
 tcpcat is intended solely for systems you own or are explicitly authorized to
 test. Unauthorized scanning may be illegal. See
