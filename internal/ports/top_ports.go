@@ -38,10 +38,10 @@ var dictionaryPorts = []int{
 }
 
 var wellKnownHigh = []int{
-	// Syncthing's sync and web ports, Plex's, ComfyUI's, and Mumble's (internal/ai/kb).
+	// Syncthing's sync and web ports, Plex's, ComfyUI's, Mumble's, and TeamSpeak's (internal/ai/kb).
 	// They stay out of dictionaryPorts so the default top 100 is unchanged,
 	// but they must sit in the top 200 (TestDictionaryPortsAreInTheTopPorts).
-	22000, 8384, 32400, 8188, 64738,
+	22000, 8384, 32400, 8188, 64738, 30033, 10011, 10022,
 	// alternate web ports and admin panels
 	1081, 2052, 2053, 2095, 2096, 3001, 3002, 3030, 3333, 4000, 4001, 4040,
 	4200, 4243, 4443, 4444, 4567, 4711, 4712, 4848, 5050, 5080, 5443, 5555,
