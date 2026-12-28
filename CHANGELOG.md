@@ -10,6 +10,15 @@ Full diffs for every release are available via GitHub's
 
 ## [Unreleased]
 
+### Added
+- tcpcat's AI recognizes the AirPlay receiver of a Mac, an Apple TV or a
+  speaker (its `AirTunes` header), which belongs on the local network only.
+
+### Changed
+- Vint is no longer asked about a port whose banner already names the
+  service: it is asked by port number, and spoke of what is usual there
+  instead (Cassandra for a Mac's AirPlay on 7000).
+
 ## [1.15.0] - 2026-12-27
 
 ### Added

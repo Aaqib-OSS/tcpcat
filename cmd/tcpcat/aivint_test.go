@@ -17,7 +17,8 @@ import (
 func TestUnknownPortsOncePerPortAtMostThree(t *testing.T) {
 	known := ai.Finding{Port: 22, Service: ai.Identification{ID: "ssh"}}
 	unknown := func(p int) ai.Finding { return ai.Finding{Port: p, Service: ai.Identification{Name: "?"}} }
-	all := []ai.Finding{known, unknown(7000), unknown(7000), unknown(5355), unknown(1), unknown(2), unknown(3)}
+	bannerNamed := ai.Finding{Port: 9042, Service: ai.Identification{Name: "acmedb", Source: "probe"}} // not the usual Cassandra
+	all := []ai.Finding{known, bannerNamed, unknown(7000), unknown(7000), unknown(5355), unknown(1), unknown(2), unknown(3)}
 	if got := unknownPorts(all, vintDeep.questions); len(got) != 5 {
 		t.Errorf("--ai-deep asks about every unknown port up to %d: got %v", vintDeep.questions, got)
 	}

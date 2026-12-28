@@ -1468,6 +1468,22 @@ services:
       en: Camera streams are often viewable without a password.
       fr: Les flux des caméras sont souvent visibles sans mot de passe.
 
+  - id: airplay
+    name: AirPlay
+    category: iot
+    exposure: private
+    risk: high
+    products: [airtunes]
+    what:
+      en: Receives sound, video or the screen of Apple devices (a Mac, an Apple TV, a speaker).
+      fr: Reçoit le son, la vidéo ou l'écran d'appareils Apple (un Mac, une Apple TV, une enceinte).
+    why:
+      en: Made for the local network; flaws fixed in 2025 (AirBorne) let someone on the same network run code on devices that are not up to date.
+      fr: Prévu pour le réseau local ; des failles corrigées en 2025 (AirBorne) permettent à quelqu'un du même réseau d'exécuter du code sur les appareils qui ne sont pas à jour.
+    hint:
+      en: Keep the device up to date. On a Mac that does not need it, turn off AirPlay Receiver in System Settings > General > AirDrop & Handoff.
+      fr: Gardez l'appareil à jour. Sur un Mac qui n'en a pas besoin, désactivez « Récepteur AirPlay » dans Réglages Système > Général > AirDrop et Handoff.
+
   # ----------------------------------------------------------------- printers
   - id: ipp
     name: IPP / CUPS
