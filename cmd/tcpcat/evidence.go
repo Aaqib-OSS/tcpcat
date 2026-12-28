@@ -46,7 +46,8 @@ const evidenceUsage = `Usage:
                                                  its .sha256 digest when no key is given)
   tcpcat replay <bundle.json> [--pub <key.pub>] [--finding <id>] [-j <report.json>] [--timeout <ms>]
                                                  Re-probe every recorded open port: exit 0 when all are
-                                                 fixed, 1 when at least one still reproduces
+                                                 fixed, 1 when at least one still reproduces or
+                                                 when its machine no longer answers at all
 `
 
 func runEvidence(args []string) int {
@@ -165,7 +166,7 @@ func runReplay(args []string) int {
 		bundle.CreatedAt.Format(time.RFC3339), bundle.Vantage.Hostname, config.Reset)
 
 	outcomes := evidence.Replay(findings, evidence.TCPProbe(time.Duration(*timeoutMs)*time.Millisecond))
-	open := 0
+	open, silent := 0, 0
 	for _, o := range outcomes {
 		f := o.Finding
 		label, color := "[✓] FIXED     ", config.White
@@ -176,6 +177,9 @@ func runReplay(args []string) int {
 		case evidence.OutcomeChanged:
 			label, color = "[~] CHANGED   ", config.Red
 			open++
+		case evidence.OutcomeNoAnswer:
+			label, color = "[?] NO ANSWER ", config.Red
+			silent++
 		}
 		svc := strings.TrimSpace(f.Service + " " + f.Version)
 		if svc != "" {
@@ -193,8 +197,13 @@ func runReplay(args []string) int {
 			return exitError
 		}
 	}
+	if silent > 0 {
+		fmt.Printf("%s[?] %d of %d finding(s) not proven fixed: their machine does not answer from here.%s\n", config.Red, silent, len(outcomes), config.Reset)
+	}
 	if open > 0 {
 		fmt.Printf("%s[✗] %d of %d finding(s) still reproduce.%s\n", config.Red, open, len(outcomes), config.Reset)
+	}
+	if open+silent > 0 {
 		return exitViolation
 	}
 	fmt.Printf("%s[✓] All %d finding(s) are fixed.%s\n", config.White, len(outcomes), config.Reset)
