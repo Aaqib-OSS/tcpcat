@@ -771,7 +771,7 @@ tcpcat replay audit.json --pub auditor.pub -j retest.json
 # [✗] STILL OPEN 6d4bf0b5ee34 10.0.0.7:23 -- port still accepts connections
 ```
 
-`replay` refuses to run on a bundle whose signature or digest doesn't match, re-probes each recorded port (or one, with `--finding <id>`), and exits `0` only when every finding is fixed — a remediation ticket can be closed on that. A service still open but answering with a different banner is reported as `CHANGED`. The keys are standard PKCS#8/PKIX PEM, so `openssl` can verify the signature too.
+`replay` refuses to run on a bundle whose signature or digest doesn't match, re-probes each recorded port (or one, with `--finding <id>`), and exits `0` only when every finding is fixed — a remediation ticket can be closed on that. A silent port counts as fixed only if its machine answers elsewhere: when the whole machine is silent (off, or out of reach from where you are), the result is `NO ANSWER` and the exit status `1`. A service still open but answering with a different banner is reported as `CHANGED`. The keys are standard PKCS#8/PKIX PEM, so `openssl` can verify the signature too.
 
 ### Grouping unrecognized services
 
