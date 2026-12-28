@@ -33,7 +33,12 @@
 **tcpcat looks at your servers from the outside, the way an attacker would. It
 tells you which open ports and services are dangerous, and it proves when they
 are fixed.** It is one open-source binary, for the hosts and networks you are
-responsible for.
+responsible for. Try it on your own machine, without root:
+
+```bash
+brew install nycolazsec/tap/tcpcat     # or: go install github.com/NycolazSec/tcpcat/cmd/tcpcat@latest
+tcpcat -sT -sV --ai localhost
+```
 
 <div align="center">
 
@@ -47,9 +52,10 @@ responsible for.
 > **Want to help?** Teach tcpcat's AI a service you run (Jellyfin, Home
 > Assistant, Proxmox, a game server…) in about ten minutes, or
 > [translate it into your language](https://github.com/NycolazSec/tcpcat/issues/96):
-> each is one YAML file, written from the browser, without Go. You can also
-> [answer a networking question for Vint](https://github.com/NycolazSec/vint/blob/main/qa/QUESTIONS.md), tcpcat's assistant, in your
-> own words, in English or French.
+> each is one YAML file, written from the browser, without Go.
+> [Vint](https://github.com/NycolazSec/vint), tcpcat's assistant, needs help too:
+> [explain an error message](https://github.com/NycolazSec/vint/labels/error%20message) (one JSON file), or
+> [answer a networking question](https://github.com/NycolazSec/vint/blob/main/qa/QUESTIONS.md) in your own words.
 > Pick one of the [good first issues](https://github.com/NycolazSec/tcpcat/labels/good%20first%20issue).
 
 ### Why scan your own servers?
@@ -142,7 +148,8 @@ The full list is under [Core Capabilities](#core-capabilities).
 go install github.com/NycolazSec/tcpcat/cmd/tcpcat@latest
 
 # 1. See: what does this host expose, and is any of it dangerous?
-sudo tcpcat -sV -p 22,80,443 scanme.nmap.org
+tcpcat -sT -sV --ai localhost            # your own machine, no root needed
+sudo tcpcat -sV -p 22,80,443 203.0.113.10   # a server of yours (SYN scan)
 ```
 
 > [!TIP]
@@ -214,7 +221,7 @@ rules:
   - name: only SSH and the website are public
     from: internet
     to: web
-    ports: "1-1024"
+    ports: top-1000                    # the most used ports, databases included
     allow: [22/tcp, 80/tcp, 443/tcp]   # anything else reachable is a violation
     require: [443]                     # must stay reachable
 EOF
