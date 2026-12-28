@@ -10,6 +10,13 @@ Full diffs for every release are available via GitHub's
 
 ## [Unreleased]
 
+### Fixed
+- `tcpcat replay` no longer reports `FIXED` when the whole machine is silent.
+  A port that stops answering counts as fixed only if its machine answers
+  elsewhere (another recorded port, or a refusal on 443, 80 or 22);
+  otherwise the result is `NO ANSWER` (`no_answer` in the JSON report) and
+  the exit status is 1.
+
 ## [1.15.0] - 2026-12-27
 
 ### Added

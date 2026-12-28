@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,5 +125,47 @@ func TestReplay(t *testing.T) {
 		if o.Result != want[i] {
 			t.Errorf("finding %d (port %d): %s, want %s (%s)", i, o.Finding.Port, o.Result, want[i], o.Detail)
 		}
+	}
+}
+
+func TestReplaySilenceIsNoProof(t *testing.T) {
+	// "off" never answers; "wall" drops every recorded port but refuses 443;
+	// "part" answers on another recorded port.
+	findings := []Finding{{IP: "off", Port: 3306}, {IP: "off", Port: 6379}, {IP: "wall", Port: 3306}, {IP: "part", Port: 3306}, {IP: "part", Port: 22}}
+	asked := map[string]int{}
+	probe := func(ip string, port int) (bool, string, error) {
+		asked[ip]++
+		switch {
+		case ip == "wall" && port == 443:
+			return false, "", nil
+		case ip == "part" && port == 22:
+			return true, "", nil
+		}
+		return false, "", ErrNoAnswer
+	}
+	want := []string{OutcomeNoAnswer, OutcomeNoAnswer, OutcomeFixed, OutcomeFixed, OutcomeReproduced}
+	for i, o := range Replay(findings, probe) {
+		if o.Result != want[i] || o.Detail == "" {
+			t.Errorf("finding %d (%s:%d): %s (%q), want %s", i, o.Finding.IP, o.Finding.Port, o.Result, o.Detail, want[i])
+		}
+	}
+	if asked["off"] != 2+len(signsOfLife) || asked["part"] != 2 {
+		t.Errorf("probes sent: %v", asked)
+	}
+}
+
+func TestTCPProbeTellsRefusedFromOpen(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	probe := TCPProbe(300 * time.Millisecond)
+	if open, _, err := probe("127.0.0.1", port); !open || err != nil {
+		t.Errorf("listening port: open=%v err=%v", open, err)
+	}
+	_ = ln.Close()
+	if open, _, err := probe("127.0.0.1", port); open || err != nil {
+		t.Errorf("closed port: open=%v err=%v, want a plain refusal", open, err)
 	}
 }
