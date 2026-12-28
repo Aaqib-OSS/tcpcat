@@ -131,13 +131,15 @@ func vintBacking(l string, a vintAnswer) string {
 	return fmt.Sprintf(msg(l, "%d of its %d tries agree", "%d de ses %d essais sont d'accord"), a.Agree, a.Tries)
 }
 
-// unknownPorts are the open ports, each once, whose service the dictionary
-// does not know: what Vint is asked about.
+// unknownPorts are the open ports, each once, that nothing could name: what
+// Vint is asked about. It is asked by port number, so a service its banner
+// names is left out: what is usual on that port would be about another one.
 func unknownPorts(findings []ai.Finding, limit int) []int {
 	var ports []int
 	seen := map[int]bool{}
 	for _, f := range findings {
-		if f.Service.ID != "" || f.Port <= 0 || seen[f.Port] {
+		named := f.Service.ID != "" || (f.Service.Name != "" && f.Service.Name != "?")
+		if named || f.Port <= 0 || seen[f.Port] {
 			continue
 		}
 		seen[f.Port] = true
